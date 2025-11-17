@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HUD光路模擬器 - 遮擋修正版</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 40px;
+    background-color: #f0f2f5;
+    color: #333;
+  }
+  .main-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 30px;
+    justify-content: center;
+    align-items: flex-end;
+  }
+  .control-panel, .simulator-container, .output-container {
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    text-align: center;
+  }
+  h2 {
+    margin-top: 0;
+    color: #0056b3;
+    border-bottom: 2px solid #e0e0e0;
+    padding-bottom: 10px;
+  }
+  .control-panel {
+    width: 250px;
+  }
+  #angleSlider {
+    width: 100%;
+    cursor: pointer;
+  }
+  #angleValue {
+    font-size: 1.5em;
+    font-weight: bold;
+    color: #d9534f;
+    margin-top: 10px;
+  }
+  .simulator {
+    position: relative;
+    width: 500px;
+    height: 350px;
+    border: 2px dashed #ccc;
+    background-color: #fafafa;
+  }
+  .phone {
+    position: absolute;
+    left: 150px;
+    bottom: 50px;
+    width: 120px;
+    height: 20px;
+    background-color: #333;
+    border-radius: 4px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .phone-display {
+      color: #00ff00;
+      font-size: 14px;
+      font-weight: bold;
+      transform: scaleX(-1);
+  }
+  .reflector {
+    position: absolute;
+    left: 150px;
+    bottom: 72px;
+    width: 240px;
+    height: 4px;
+    background-color: rgba(135, 206, 235, 0.7);
+    transform-origin: bottom left;
+    border: 1px solid #5F9EA0;
+  }
+  .projection-screen {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 5px;
+    height: calc(100% - 20px);
+    background-color: #888;
+  }
+  .hit-zone {
+    position: absolute;
+    width: 100%;
+    background-color: rgba(255, 0, 0, 0.7);
+    transition: all 0.05s linear;
+  }
+  .output-container {
+      width: 250px;
+  }
+  .output-screen {
+    width: 200px;
+    height: 200px;
+    border: 4px solid #333;
+    background-color: #111;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    margin: 0 auto;
+  }
+  .image-display {
+    width: 120px;
+    height: 60px;
+    background-color: #111;
+    color: #00ff00;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 24px;
+    font-weight: bold;
+    transition: transform 0.1s linear;
+  }
+  .label {
+    font-size: 0.9em;
+    color: #666;
+    margin-top: 15px;
+  }
+  #data-display {
+      background-color: #f8f9fa;
+      border: 1px solid #dee2e6;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 20px;
+      text-align: left;
+  }
+  #data-display p {
+      margin: 8px 0;
+      font-size: 0.95em;
+      display: flex;
+      justify-content: space-between;
+  }
+  #data-display span {
+      font-weight: bold;
+      color: #0056b3;
+  }
+  svg {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .incident-ray, .reflected-ray {
+    stroke-width: 1.5;
+  }
+  .incident-ray {
+    stroke: #ff9800;
+    stroke-dasharray: 4 2;
+  }
+  .reflected-ray {
+    stroke: #f44336;
+  }
+  .tabletop-line {
+      stroke: #888;
+      stroke-width: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div class="main-container">
+  <div class="control-panel">
+    <h2>控制面板</h2>
+    <label for="angleSlider">反射片與水平夾角</label>
+    <input type="range" id="angleSlider" min="25" max="65" value="45" step="1">
+    <div id="angleValue">45°</div>
+    <p class="label">修正了反射光穿透手機的物理遮擋問題。</p>
+  </div>
+
+  <div class="simulator-container">
+    <h2>側視圖 (裝置配置)</h2>
+    <div class="simulator">
+      <div class="phone" id="phone">
+          <div class="phone-display">12:30</div>
+      </div>
+      <div class="reflector" id="reflector"></div>
+      <div class="projection-screen" id="screen">
+        <div class="hit-zone" id="hitZone"></div>
+      </div>
+      <svg id="ray-svg"></svg>
+    </div>
+     <p class="label">橙色為入射光，紅色為反射光與落點。</p>
+  </div>
+
+  <div class="output-container">
+    <h2>觀察者視角 (模擬影像)</h2>
+    <div id="data-display">
+        <p>手機寬度: <span id="phoneWidthDisplay">7.00 cm</span></p>
+        <p>投影線段長度: <span id="projectionLengthDisplay">7.00 cm</span></p>
+    </div>
+    <div class="output-screen">
+      <div class="image-display" id="imageDisplay">12:30</div>
+    </div>
+    <p class="label">投影長度 = 手機寬度 × tan(夾角)</p>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const angleSlider = document.getElementById('angleSlider');
+    const angleValue = document.getElementById('angleValue');
+    const imageDisplay = document.getElementById('imageDisplay');
+    const reflectorEl = document.getElementById('reflector');
+    
+    const phoneEl = document.getElementById('phone');
+    const screenEl = document.getElementById('screen');
+    const hitZone = document.getElementById('hitZone');
+    const svgEl = document.getElementById('ray-svg');
+
+    const phoneWidthDisplay = document.getElementById('phoneWidthDisplay');
+    const projectionLengthDisplay = document.getElementById('projectionLengthDisplay');
+
+    const VIRTUAL_PHONE_WIDTH_CM = 7;
+    const NUM_RAYS = 10;
+
+    svgEl.innerHTML = '';
+    let incidentRays = Array.from({length: NUM_RAYS}, () => document.createElementNS('http://www.w3.org/2000/svg', 'line'));
+    let reflectedRays = Array.from({length: NUM_RAYS}, () => document.createElementNS('http://www.w3.org/2000/svg', 'line'));
+    let tabletopLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    
+    incidentRays.forEach(ray => { ray.setAttribute('class', 'incident-ray'); svgEl.appendChild(ray); });
+    reflectedRays.forEach(ray => { ray.setAttribute('class', 'reflected-ray'); svgEl.appendChild(ray); });
+    tabletopLine.setAttribute('class', 'tabletop-line');
+    svgEl.appendChild(tabletopLine);
+
+    function updateSimulator() {
+      const angleDeg = parseInt(angleSlider.value);
+      const angleRad = angleDeg * Math.PI / 180;
+
+      angleValue.textContent = angleDeg + '°';
+      const projectedLengthCm = VIRTUAL_PHONE_WIDTH_CM * Math.tan(angleRad);
+      projectionLengthDisplay.textContent = `${projectedLengthCm.toFixed(2)} cm`;
+
+      reflectorEl.style.transform = `rotate(-${angleDeg}deg)`;
+      imageDisplay.style.transform = `scaleY(${Math.tan(angleRad)})`;
+
+      const phoneSurfaceY = phoneEl.offsetTop;
+      const phoneBottomY = phoneEl.offsetTop + phoneEl.offsetHeight;
+      const phoneLeftX = phoneEl.offsetLeft;
+      const phoneRightX = phoneEl.offsetLeft + phoneEl.offsetWidth;
+      
+      const reflectorPivotX = reflectorEl.offsetLeft;
+      const reflectorPivotY = reflectorEl.offsetTop + reflectorEl.offsetHeight;
+      
+      const projectionScreenX = screenEl.offsetLeft;
+      const screenTopOffset = screenEl.offsetTop;
+      
+      tabletopLine.setAttribute('x1', 0);
+      tabletopLine.setAttribute('y1', phoneBottomY);
+      tabletopLine.setAttribute('x2', projectionScreenX);
+      tabletopLine.setAttribute('y2', phoneBottomY);
+
+      const m_reflector = Math.tan(-angleRad);
+      const b_reflector = reflectorPivotY - m_reflector * reflectorPivotX;
+      
+      const reflectedAngleRad = Math.PI / 2 - 2 * angleRad;
+      const m_reflected = Math.tan(reflectedAngleRad);
+
+      let validFinalYs = [];
+
+      for (let i = 0; i < NUM_RAYS; i++) {
+        const ray = reflectedRays[i];
+        ray.style.display = 'block'; // Reset display property
+
+        const rayStartX = phoneLeftX + (phoneRightX - phoneLeftX) * (i / (NUM_RAYS - 1));
+        const hitY = m_reflector * rayStartX + b_reflector;
+
+        incidentRays[i].setAttribute('x1', rayStartX);
+        incidentRays[i].setAttribute('y1', phoneSurfaceY);
+        incidentRays[i].setAttribute('x2', rayStartX);
+        incidentRays[i].setAttribute('y2', hitY);
+
+        const b_reflected = hitY - m_reflected * rayStartX;
+        let isBlockedByPhone = false;
+
+        // CRITICAL FIX: Prioritize checking for phone body collision.
+        // This happens if the reflected ray is angled downwards (m_reflected > 0)
+        if (m_reflected > 0) {
+            const intersectX_phone = (phoneSurfaceY - b_reflected) / m_reflected;
+            // Check if the intersection point is within the phone's horizontal span
+            if (intersectX_phone >= phoneLeftX && intersectX_phone <= phoneRightX) {
+                isBlockedByPhone = true;
+            }
+        }
+
+        if (isBlockedByPhone) {
+            // Hide the ray as it's blocked by the phone itself.
+            ray.style.display = 'none';
+        } else {
+            // If not blocked, determine if it hits the tabletop or the screen.
+            const intersectX_table = (phoneBottomY - b_reflected) / m_reflected;
+            if (m_reflected > 0 && intersectX_table < projectionScreenX) {
+                // Hits tabletop
+                ray.setAttribute('x1', rayStartX);
+                ray.setAttribute('y1', hitY);
+                ray.setAttribute('x2', intersectX_table);
+                ray.setAttribute('y2', phoneBottomY);
+            } else {
+                // Hits projection screen
+                const finalY = m_reflected * projectionScreenX + b_reflected;
+                ray.setAttribute('x1', rayStartX);
+                ray.setAttribute('y1', hitY);
+                ray.setAttribute('x2', projectionScreenX);
+                ray.setAttribute('y2', finalY);
+                validFinalYs.push(finalY);
+            }
+        }
+      }
+      
+      if (validFinalYs.length > 0) {
+          const topY = Math.min(...validFinalYs);
+          const bottomY = Math.max(...validFinalYs);
+          hitZone.style.display = 'block';
+          hitZone.style.top = `${topY - screenTopOffset}px`;
+          hitZone.style.height = `${bottomY - topY}px`;
+      } else {
+          hitZone.style.display = 'none';
+      }
+    }
+
+    setTimeout(() => {
+        angleSlider.addEventListener('input', updateSimulator);
+        updateSimulator();
+    }, 100);
+  });
+</script>
+</body>
+</html>
